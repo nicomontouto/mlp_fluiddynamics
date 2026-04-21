@@ -1,29 +1,29 @@
-# Physics-Informed Neural Networks for Fluid Dynamics
+# Redes Neuronales Informadas por Física para Dinámica de Fluidos
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-EE4C2C?logo=pytorch)
 
-## Description
+## Descripción
 
-Implementation of Physics-Informed Neural Networks (PINNs) applied to two fluid dynamics problems: (1) trajectory integration of a 2D vortex flow, and (2) parameter estimation of a Burgers vortex from experimental particle tracking data. The project demonstrates how physical constraints encoded via automatic differentiation (autograd) can be embedded directly into the training loss of a neural network, enabling both forward simulation and the solution of inverse problems.
+Implementación de Redes Neuronales Informadas por Física (PINNs, por sus siglas en inglés) aplicadas a dos problemas de dinámica de fluidos: (1) integración de trayectoria en un flujo de vórtice 2D, y (2) estimación de parámetros de un vórtice de Burgers a partir de datos experimentales de seguimiento de partículas. El proyecto demuestra cómo las restricciones físicas, codificadas mediante diferenciación automática (autograd), pueden incorporarse directamente a la función de pérdida de una red neuronal, habilitando tanto la simulación directa como la resolución de problemas inversos.
 
-## Motivation
+## Motivación
 
-Standard data-driven models treat the underlying physics as a black box and require large labelled datasets to generalise well. PINNs constrain the network to satisfy known governing equations at a set of collocation points, dramatically reducing the amount of training data required and producing physically consistent solutions. This makes them particularly attractive for scientific computing and engineering applications where data is scarce but the governing equations are well-known — a setting common in computational fluid dynamics, quantitative finance, and beyond.
+Los modelos puramente basados en datos tratan la física subyacente como una caja negra y requieren grandes conjuntos de datos etiquetados para generalizar bien. Las PINNs restringen la red para que satisfaga las ecuaciones gobernantes conocidas en un conjunto de puntos de colocación, reduciendo drásticamente la cantidad de datos de entrenamiento necesarios y produciendo soluciones físicamente consistentes. Esto las hace especialmente atractivas en computación científica e ingeniería, donde los datos son escasos pero las ecuaciones son conocidas — un escenario habitual en dinámica de fluidos computacional, finanzas cuantitativas y otras disciplinas.
 
-## Methodology
+## Metodología
 
-### Part 1: Forward Problem — Trajectory Integration
+### Parte 1: Problema Directo — Integración de Trayectoria
 
-The network learns to map time $t \mapsto \mathbf{X}(t) = (x(t), y(t))$ for a particle advected by a 2D source-vortex flow. The total loss is:
+La red aprende a mapear el tiempo $t \mapsto \mathbf{X}(t) = (x(t), y(t))$ para una partícula arrastrada por un flujo de fuente-vórtice 2D. La pérdida total es:
 
 $$
-\mathcal{L} = \mathcal{L}_{\text{data}} + \lambda\,\mathcal{L}_{\text{physics}}
+\mathcal{L} = \mathcal{L}_{\text{datos}} + \lambda\,\mathcal{L}_{\text{física}}
 $$
 
-where $\mathcal{L}_{\text{data}}$ penalises deviations from $N_d$ reference trajectory points (computed via RK4) and $\mathcal{L}_{\text{physics}}$ enforces the ODE $\dot{\mathbf{X}} = \mathbf{u}(\mathbf{X}, t)$ at $N_f$ collocation points via autograd.
+donde $\mathcal{L}_{\text{datos}}$ penaliza las desviaciones respecto a $N_d$ puntos de trayectoria de referencia (calculados con RK4) y $\mathcal{L}_{\text{física}}$ impone la ODE $\dot{\mathbf{X}} = \mathbf{u}(\mathbf{X}, t)$ en $N_f$ puntos de colocación mediante autograd.
 
-A key implementation detail is computing the time derivatives **per component**:
+Un detalle clave de implementación es calcular las derivadas temporales **por componente**:
 
 ```python
 dX_dt = torch.autograd.grad(
@@ -39,80 +39,77 @@ dY_dt = torch.autograd.grad(
 dXdt = torch.cat([dX_dt, dY_dt], dim=1)
 ```
 
-This correctly computes $\partial x / \partial t$ and $\partial y / \partial t$ independently, avoiding the mathematically incorrect mixed gradient that arises from differentiating the full output vector at once.
+Esto calcula correctamente $\partial x / \partial t$ y $\partial y / \partial t$ de forma independiente, evitando el gradiente mezclado matemáticamente incorrecto que surge al diferenciar el vector de salida completo de una vez.
 
-A systematic ablation study is performed over:
-- Number of data points $N_d \in [2, 20]$
-- Number of physics collocation points $N_f \in [5, 50]$
-- Physics weight $\lambda \in [10^{-6}, 10^{-1}]$ (log-spaced)
-- Nine network architectures (1–3 hidden layers, 16–64 neurons per layer)
+Se realizó un estudio de ablación sistemático sobre:
+- Número de puntos de datos $N_d \in [2, 20]$
+- Número de puntos de colocación físicos $N_f \in [5, 50]$
+- Peso de la física $\lambda \in [10^{-6}, 10^{-1}]$ (espaciado logarítmico)
+- Nueve arquitecturas de red (1–3 capas ocultas, 16–64 neuronas por capa)
 
-### Part 2: Inverse Problem — Burgers Vortex Parameter Estimation
+### Parte 2: Problema Inverso — Estimación de Parámetros del Vórtice de Burgers
 
-A PINN with **trainable physical parameters** $(\alpha, \Gamma, r_0)$ is trained on sparse experimental particle tracking data from a Burgers vortex:
+Una PINN con **parámetros físicos entrenables** $(\alpha, \Gamma, r_0)$ se entrena sobre datos experimentales dispersos de seguimiento de partículas en un vórtice de Burgers:
 
 $$
 u_x = -\alpha x - \frac{\Gamma}{2\pi}\frac{y}{r^2}\!\left[1 - e^{-r^2/r_0^2}\right], \qquad
 u_y = -\alpha y + \frac{\Gamma}{2\pi}\frac{x}{r^2}\!\left[1 - e^{-r^2/r_0^2}\right]
 $$
 
-The physical parameters are declared as `torch.nn.Parameter` objects and optimised jointly with the network weights via Adam. Time is normalised to $[0, 1]$ for better network conditioning, and a step learning-rate scheduler is applied. The result is a simultaneous reconstruction of the particle trajectory and identification of the three vortex parameters from trajectory data alone.
+Los parámetros físicos se declaran como objetos `torch.nn.Parameter` y se optimizan conjuntamente con los pesos de la red mediante Adam. El tiempo se normaliza a $[0, 1]$ para un mejor condicionamiento de la red, y se aplica un scheduler de tasa de aprendizaje escalonado. El resultado es la reconstrucción simultánea de la trayectoria de la partícula y la identificación de los tres parámetros del vórtice a partir únicamente de los datos de trayectoria.
 
-## Project Structure
+## Estructura del Proyecto
 
 ```
 mlp_fluiddynamics/
 ├── notebooks/
-│   └── mlp_fluiddynamics.ipynb   # Main notebook (Parts 1 & 2)
-├── data/                          # Placeholder for local data files
+│   └── mlp_fluiddynamics.ipynb   # Notebook principal (Partes 1 y 2)
+├── data/                          # Placeholder para archivos de datos locales
 ├── requirements.txt
 └── README.md
 ```
 
-The experimental bead-tracking data (`posiciones.txt`) is downloaded automatically from Google Drive when running Part 2 of the notebook.
+Los datos experimentales de seguimiento de partículas (`posiciones.txt`) se descargan automáticamente desde Google Drive al ejecutar la Parte 2 del notebook.
 
-## Results
+## Resultados
 
-**Part 1 — Trajectory Integration**
-- The PINN accurately reconstructs the vortex trajectory within the training window $[0, T]$ using as few as 10 data points and 20 collocation points.
-- Physics constraint enforced over $[0, 2T]$ extends the region of validity but does not eliminate extrapolation error beyond the data window.
-- Optimal architecture: 2 hidden layers × 32 neurons (best accuracy/cost trade-off). Wider layers contribute more than additional depth.
-- Small $\lambda$ values ($10^{-4}$–$10^{-5}$) yield the best balance between data fidelity and physical consistency.
+**Parte 1 — Integración de Trayectoria**
+- La PINN reconstruye con precisión la trayectoria del vórtice dentro de la ventana de entrenamiento $[0, T]$ con tan solo 10 puntos de datos y 20 puntos de colocación.
+- Imponer la restricción física sobre $[0, 2T]$ extiende la región de validez pero no elimina el error de extrapolación más allá de la ventana de datos.
+- Arquitectura óptima: 2 capas ocultas × 32 neuronas (mejor balance precisión/costo computacional). El ancho de capas contribuye más que la profundidad.
+- Valores pequeños de $\lambda$ ($10^{-4}$–$10^{-5}$) producen el mejor equilibrio entre fidelidad a los datos y consistencia física.
 
-**Part 2 — Parameter Estimation**
-- The PINN converges to physically consistent estimates of $\alpha$, $\Gamma$, and $r_0$ from sparse tracking data (~20 frames).
-- Reconstructed trajectory exhibits the characteristic spiral structure of Burgers vortex flow.
-- Physics regularisation ($\lambda = 5 \times 10^{-3}$) is essential: without it, the network overfits to noise and produces non-physical solutions.
+**Parte 2 — Estimación de Parámetros**
+- La PINN converge a estimaciones físicamente consistentes de $\alpha$, $\Gamma$ y $r_0$ a partir de datos de seguimiento dispersos (~20 fotogramas).
+- La trayectoria reconstruida exhibe la estructura espiral característica del flujo de vórtice de Burgers.
+- La regularización física ($\lambda = 5 \times 10^{-3}$) es esencial: sin ella, la red sobreajusta el ruido y produce soluciones no físicas.
 
-## Requirements
+## Uso
 
-```
-torch>=2.0.0
-numpy>=1.24.0
-matplotlib>=3.7.0
-tqdm>=4.65.0
-gdown>=4.7.0
-```
-
-Install with:
 ```bash
 pip install -r requirements.txt
-```
-
-## Usage
-
-```bash
 jupyter notebook notebooks/mlp_fluiddynamics.ipynb
 ```
 
-Run cells sequentially. Part 1 uses only local computation (RK4 reference solution generated on-the-fly). Part 2 requires an internet connection to download `posiciones.txt` on the first run.
+Ejecutar las celdas en orden. La Parte 1 usa únicamente cómputo local (la solución de referencia RK4 se genera al vuelo). La Parte 2 requiere conexión a internet para descargar `posiciones.txt` en la primera ejecución.
 
-**Hardware:** All experiments run on CPU. GPU acceleration (CUDA) is used automatically if available.
+**Hardware:** Todos los experimentos corren en CPU. La aceleración por GPU (CUDA) se activa automáticamente si está disponible.
 
-## Future Work
+## Stack Tecnológico
 
-- Adaptive collocation point sampling (e.g., residual-based refinement) to concentrate physics points where the ODE residual is largest.
-- Extension to 3D Burgers vortex including the axial component.
-- Uncertainty quantification via Bayesian PINNs or ensemble methods.
-- Comparison against finite-difference and spectral solvers for the same flow configurations.
-- Transfer learning: pre-train on synthetic data and fine-tune on experimental measurements.
+| Herramienta | Rol |
+|-------------|-----|
+| Python 3.10+ | Lenguaje principal |
+| PyTorch | Red neuronal y diferenciación automática (autograd) |
+| NumPy | Cómputo numérico |
+| matplotlib | Visualización de trayectorias y resultados |
+| tqdm | Barras de progreso durante el entrenamiento |
+| gdown | Descarga automática de datos experimentales desde Google Drive |
+
+## Trabajo Futuro
+
+- Muestreo adaptativo de puntos de colocación (e.g., refinamiento basado en residuo) para concentrar los puntos físicos donde el residuo de la ODE es mayor.
+- Extensión al vórtice de Burgers 3D incluyendo la componente axial.
+- Cuantificación de incertidumbre mediante PINNs bayesianas o métodos de ensamble.
+- Comparación contra solvers de diferencias finitas y espectrales para las mismas configuraciones de flujo.
+- Transfer learning: pre-entrenar con datos sintéticos y ajustar con mediciones experimentales.
